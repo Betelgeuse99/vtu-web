@@ -25,6 +25,8 @@ export default function AirtimeScreen() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(null);
   const [pending, setPending] = useState(null);
+  const [airtimeConfig, setAirtimeConfig] = useState(null);
+  const [configError, setConfigError] = useState('');
   const inFlightRef = useRef(false);
 
   useEffect(() => {
@@ -33,10 +35,33 @@ export default function AirtimeScreen() {
     return () => clearTimeout(t);
   }, [success, pending, navigate]);
 
+  // Minimum airtime follows the ACTIVE provider: Alrahuz ₦100, Bigisub ₦25.
+  useEffect(() => {
+    let active = true;
+    API.get('/vtu/airtime/config')
+      .then((res) => {
+        if (!active) return;
+        if (res.data?.success) {
+          setAirtimeConfig(res.data);
+          setConfigError('');
+        } else {
+          setConfigError(res.data?.message || 'Could not load airtime limits. Please try again.');
+        }
+      })
+      .catch(() => {
+        if (active) setConfigError('Could not load airtime limits. Check your connection and try again.');
+      });
+    return () => { active = false; };
+  }, []);
+
   const isMismatch = network && phone.length >= 4 && !PHONE_PREFIXES[network.slug]?.includes(phone.slice(0, 4));
-  const minAmt = network?.slug === 'mtn' ? 25 : 50;
-  const insufficient = wallet.balance < Number(amount);
-  const canBuy = network && phone.length === 11 && Number(amount) >= minAmt && !insufficient && !loading;
+  // Fail safe: until the provider config loads, assume the higher (Alrahuz) minimum.
+  const minAmt = Number(airtimeConfig?.min_amount) || 100;
+  const providerLabel = airtimeConfig?.provider_label || 'the active provider';
+  const amountNum = Number(amount) || 0;
+  const belowMin = amount !== '' && amountNum < minAmt;
+  const insufficient = amount !== '' && wallet.balance < amountNum;
+  const canBuy = Boolean(airtimeConfig) && network && phone.length === 11 && amountNum >= minAmt && !insufficient && !loading;
 
   const handleBuy = async () => {
     if (inFlightRef.current || loading) return;
@@ -135,16 +160,23 @@ export default function AirtimeScreen() {
 
         <div>
           <label className="text-xs font-medium text-gray-600 dark:text-slate-400 mb-1 block">Amount (₦)</label>
-          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`Min ${network?.slug === 'mtn' ? '₦25' : '₦50'}`} className="w-full bg-white dark:bg-[#1E293B] dark:text-white border border-gray-300 dark:border-slate-600 rounded-xl px-4 py-3.5 text-sm focus:outline-none focus:border-[#0A192F]" />
+          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`Min ${formatCurrency(minAmt)}`} className="w-full bg-white dark:bg-[#1E293B] dark:text-white border border-gray-300 dark:border-slate-600 rounded-xl px-4 py-3.5 text-sm focus:outline-none focus:border-[#0A192F]" />
+          <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">Minimum for {providerLabel}: {formatCurrency(minAmt)}</p>
+          {configError && <p className="text-red-500 text-xs mt-1">{configError}</p>}
           {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
+          {belowMin && (
+            <p className="text-amber-600 dark:text-amber-400 text-xs mt-1">Minimum airtime for {providerLabel} is {formatCurrency(minAmt)}. Increase the amount to continue.</p>
+          )}
           {amount && insufficient && (
             <p className="text-red-500 text-xs mt-1">Insufficient wallet balance. Available: {formatCurrency(wallet.balance)}</p>
           )}
         </div>
 
-        <button onClick={handleBuy} disabled={!canBuy} className="w-full py-4 bg-[#0A192F] dark:bg-[#D4AF37] text-[#D4AF37] dark:text-[#0A192F] rounded-xl text-base font-bold disabled:opacity-50 active:scale-[0.98] transition-transform flex items-center justify-center">
-          {loading ? <div className="w-5 h-5 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin" /> : 'Buy Airtime'}
-        </button>
+        {!belowMin && (
+          <button onClick={handleBuy} disabled={!canBuy} className="w-full py-4 bg-[#0A192F] dark:bg-[#D4AF37] text-[#D4AF37] dark:text-[#0A192F] rounded-xl text-base font-bold disabled:opacity-50 active:scale-[0.98] transition-transform flex items-center justify-center">
+            {loading ? <div className="w-5 h-5 border-2 border-[#D4AF37] border-t-transparent rounded-full animate-spin" /> : 'Buy Airtime'}
+          </button>
+        )}
       </div>
     </div>
   );
