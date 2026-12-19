@@ -58,5 +58,9 @@ export function purchaseErrorMessage(err, fallback = 'Purchase failed') {
   if (!err?.response) {
     return 'Connection lost before we got a reply. Tap the button again to safely retry the same order — you will not be charged twice.';
   }
-  return err.response.data?.message || fallback;
+  const data = err.response.data;
+  const errorText = Array.isArray(data?.error)
+    ? data.error.map((e) => (typeof e === 'string' ? e : e?.message)).filter(Boolean).join(' ')
+    : (typeof data?.error === 'string' ? data.error : data?.error?.message);
+  return data?.message || data?.detail || errorText || fallback;
 }

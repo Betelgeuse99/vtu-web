@@ -56,8 +56,14 @@ export default function AirtimeScreen() {
 
   const isMismatch = network && phone.length >= 4 && !PHONE_PREFIXES[network.slug]?.includes(phone.slice(0, 4));
   // Fail safe: until the provider config loads, assume the higher (Alrahuz) minimum.
-  const minAmt = Number(airtimeConfig?.min_amount) || 100;
+  const providerFloor = Number(airtimeConfig?.min_amount) || 100;
+  // Per-network minimum for the active provider: Alrahuz ₦100 all networks;
+  // Bigisub MTN ₦25, Airtel/Glo/9mobile ₦50.
+  const minAmt = network
+    ? (Number(airtimeConfig?.min_by_network?.[network.slug]) || providerFloor)
+    : providerFloor;
   const providerLabel = airtimeConfig?.provider_label || 'the active provider';
+  const minLabel = network ? `${providerLabel} ${network.name}` : providerLabel;
   const amountNum = Number(amount) || 0;
   const belowMin = amount !== '' && amountNum < minAmt;
   const insufficient = amount !== '' && wallet.balance < amountNum;
@@ -161,11 +167,11 @@ export default function AirtimeScreen() {
         <div>
           <label className="text-xs font-medium text-gray-600 dark:text-slate-400 mb-1 block">Amount (₦)</label>
           <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={`Min ${formatCurrency(minAmt)}`} className="w-full bg-white dark:bg-[#1E293B] dark:text-white border border-gray-300 dark:border-slate-600 rounded-xl px-4 py-3.5 text-sm focus:outline-none focus:border-[#0A192F]" />
-          <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">Minimum for {providerLabel}: {formatCurrency(minAmt)}</p>
+          <p className="text-[11px] text-gray-500 dark:text-slate-400 mt-1">Minimum for {minLabel}: {formatCurrency(minAmt)}</p>
           {configError && <p className="text-red-500 text-xs mt-1">{configError}</p>}
           {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
           {belowMin && (
-            <p className="text-amber-600 dark:text-amber-400 text-xs mt-1">Minimum airtime for {providerLabel} is {formatCurrency(minAmt)}. Increase the amount to continue.</p>
+            <p className="text-amber-600 dark:text-amber-400 text-xs mt-1">Minimum airtime for {minLabel} is {formatCurrency(minAmt)}. Increase the amount to continue.</p>
           )}
           {amount && insufficient && (
             <p className="text-red-500 text-xs mt-1">Insufficient wallet balance. Available: {formatCurrency(wallet.balance)}</p>
