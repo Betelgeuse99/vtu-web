@@ -3,6 +3,7 @@ import TopBar from '../components/TopBar';
 import NetworkSelector from '../components/NetworkSelector';
 import API from '../services/api';
 import { formatCurrency } from '../utils/helpers';
+import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
 
 export default function RechargePinScreen() {
   const [network, setNetwork] = useState(null);
@@ -23,19 +24,26 @@ export default function RechargePinScreen() {
   }, [network]);
 
   const handleBuy = async () => {
-    if (!network || !selectedPlan) return;
+    if (!network || !selectedPlan || loading) return;
     setLoading(true);
     setError('');
+    const payload = { network: network.slug, plan: selectedPlan.id, quantity, name_on_card: cardName || undefined };
     try {
       const res = await API.post('/vtu/recharge-pin/purchase', {
-        network: network.slug, plan: selectedPlan.id, quantity, name_on_card: cardName || undefined
+        ...payload,
+        client_request_id: idempotencyFor(payload),
       });
+      clearIdempotency();
       if (res.data.success) {
-        if (res.data.status === 'pending') setError('Your recharge PINs are being processed. They will deliver shortly.');
-        else setPins(res.data.data);
+        if (res.data.status === 'pending') {
+          setError(`Your recharge PINs are being processed (Ref: ${res.data.reference || 'n/a'}). They will deliver shortly — check your transaction history.`);
+        } else setPins(res.data.data);
       }
       else setError(res.data.message || 'Purchase failed');
-    } catch (err) { setError(err.response?.data?.message || 'Purchase failed'); }
+    } catch (err) {
+      if (err.response) clearIdempotency();
+      setError(purchaseErrorMessage(err));
+    }
     setLoading(false);
   };
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import TopBar from '../components/TopBar';
@@ -6,6 +6,7 @@ import NetworkSelector from '../components/NetworkSelector';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/helpers';
+import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
 
 const PHONE_PREFIXES = {
   mtn: ['0803', '0806', '0816', '0903', '0906', '0703', '0706'],
@@ -24,6 +25,13 @@ export default function AirtimeScreen() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(null);
   const [pending, setPending] = useState(null);
+  const inFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (!success && !pending) return;
+    const t = setTimeout(() => navigate('/dashboard'), 2500);
+    return () => clearTimeout(t);
+  }, [success, pending, navigate]);
 
   const isMismatch = network && phone.length >= 4 && !PHONE_PREFIXES[network.slug]?.includes(phone.slice(0, 4));
   const minAmt = network?.slug === 'mtn' ? 25 : 50;
@@ -31,12 +39,17 @@ export default function AirtimeScreen() {
   const canBuy = network && phone.length === 11 && Number(amount) >= minAmt && !insufficient && !loading;
 
   const handleBuy = async () => {
+    if (inFlightRef.current || loading) return;
+    inFlightRef.current = true;
     setLoading(true);
     setError('');
+    const payload = { network: network.slug, phone_number: phone, amount: Number(amount) };
     try {
       const res = await API.post('/vtu/airtime/purchase', {
-        network: network.slug, phone_number: phone, amount: Number(amount)
+        ...payload,
+        client_request_id: idempotencyFor(payload),
       });
+      clearIdempotency();
       if (res.data.success) {
         if (res.data.status === 'pending') {
           // Order accepted but delivery pending — never claim success yet.
@@ -54,14 +67,15 @@ export default function AirtimeScreen() {
         setError(res.data.message || 'Purchase failed');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Purchase failed');
+      if (err.response) clearIdempotency();
+      setError(purchaseErrorMessage(err));
     }
+    inFlightRef.current = false;
     setLoading(false);
   };
 
   if (success) {
-    // Auto-return to dashboard after a successful purchase
-    setTimeout(() => navigate('/dashboard'), 2500);
+    // Auto-return to dashboard is scheduled by the effect above.
     return (
       <div className="min-h-screen bg-[#F4F6F9] dark:bg-[#0A192F]">
         <TopBar title="Airtime Top-up" onBack={() => setSuccess(null)} />
@@ -80,8 +94,7 @@ export default function AirtimeScreen() {
   }
 
   if (pending) {
-    // Auto-return to dashboard after a pending (in-progress) purchase
-    setTimeout(() => navigate('/dashboard'), 2500);
+    // Auto-return to dashboard is scheduled by the effect above.
     return (
       <div className="min-h-screen bg-[#F4F6F9] dark:bg-[#0A192F]">
         <TopBar title="Airtime Top-up" onBack={() => setPending(null)} />

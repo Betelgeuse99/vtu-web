@@ -6,6 +6,7 @@ import NetworkSelector from '../components/NetworkSelector';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/helpers';
+import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
 
 export default function DataScreen() {
   const { wallet, fetchBalance } = useAuth();
@@ -21,6 +22,15 @@ export default function DataScreen() {
   const [success, setSuccess] = useState(null);
   const [pending, setPending] = useState(null);
   const summaryRef = useRef(null);
+  const inFlightRef = useRef(false);
+
+  // Auto-return to dashboard after a successful/pending purchase. Lives in an
+  // effect (not the render body) so re-renders cannot stack timers.
+  useEffect(() => {
+    if (!success && !pending) return;
+    const t = setTimeout(() => navigate('/dashboard'), 2500);
+    return () => clearTimeout(t);
+  }, [success, pending, navigate]);
 
   useEffect(() => {
     if (network) {
@@ -44,16 +54,31 @@ export default function DataScreen() {
 
   const planPrice = selectedPlan ? Number(selectedPlan.amount ?? selectedPlan.plan_amount ?? selectedPlan.retail_price ?? 0) : 0;
   const balance = Number(wallet.balance) || 0;
-  const canBuy = network && selectedPlan && phone.length === 11 && planPrice > 0 && balance >= planPrice;
+  const canBuy = network && selectedPlan && phone.length === 11 && planPrice > 0 && balance >= planPrice && !loading;
   const insufficient = selectedPlan && balance < planPrice;
 
   const handleBuy = async () => {
+    if (inFlightRef.current || loading) return;
+    inFlightRef.current = true;
     setLoading(true);
     setError('');
+    // Same payload retried after a timeout reuses the same idempotency key.
+    const payload = {
+      network: network.slug,
+      // Prefer the unambiguous data_plans row UUID; fall back to the legacy
+      // active-provider numeric id for old cached plan lists.
+      plan: selectedPlan.row_id || selectedPlan.plan_id || selectedPlan.id,
+      plan_id: selectedPlan.row_id || selectedPlan.plan_id || selectedPlan.id,
+      provider: selectedPlan.provider,
+      phone_number: phone,
+      amount: planPrice,
+    };
     try {
       const res = await API.post('/vtu/data/purchase', {
-        network: network.slug, plan: selectedPlan.plan_id || selectedPlan.id, phone_number: phone, amount: planPrice
+        ...payload,
+        client_request_id: idempotencyFor(payload),
       });
+      clearIdempotency();
       if (res.data.success) {
         if (res.data.status === 'pending') {
           setPending({ plan: selectedPlan, reference: res.data.reference, message: res.data.message });
@@ -69,14 +94,17 @@ export default function DataScreen() {
         setError(res.data.message || 'Purchase failed');
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Purchase failed');
+      // A definitive HTTP rejection consumed the idempotency key; a transport
+      // failure keeps it so the next tap retries the SAME order.
+      if (err.response) clearIdempotency();
+      setError(purchaseErrorMessage(err));
     }
+    inFlightRef.current = false;
     setLoading(false);
   };
 
   if (success) {
-    // Auto-return to dashboard after a successful purchase
-    setTimeout(() => navigate('/dashboard'), 2500);
+    // Auto-return to dashboard is scheduled by the effect above.
     return (
       <div className="min-h-screen bg-[#F4F6F9] dark:bg-[#0A192F]">
         <TopBar title="Data Bundles" onBack={() => setSuccess(null)} />
@@ -95,8 +123,7 @@ export default function DataScreen() {
   }
 
   if (pending) {
-    // Auto-return to dashboard after a pending (in-progress) purchase
-    setTimeout(() => navigate('/dashboard'), 2500);
+    // Auto-return to dashboard is scheduled by the effect above.
     return (
       <div className="min-h-screen bg-[#F4F6F9] dark:bg-[#0A192F]">
         <TopBar title="Data Bundles" onBack={() => setPending(null)} />

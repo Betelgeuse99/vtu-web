@@ -5,6 +5,7 @@ import TopBar from '../components/TopBar';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/helpers';
+import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
 
 // Best-effort extraction from the provider response (Bigisub / Alrahuz both
 // nest the receipt fields inside `data`).
@@ -73,22 +74,32 @@ export default function ElectricityScreen() {
   };
 
   const handlePay = async () => {
-    if (!verifyData || !amount || !phone) return;
+    if (!verifyData || !amount || !phone || loading) return;
     setLoading(true);
     setError('');
+    const payload = {
+      company: selectedDisco.code, meter_no: meterNo, meter_type: meterType, phone_number: phone,
+      amount: Number(amount), Customer_name: verifyData.customerName,
+    };
     try {
       const res = await API.post('/vtu/bills/electricity/pay', {
-        company: selectedDisco.code, meter_no: meterNo, meter_type: meterType, phone_number: phone, amount: Number(amount), Customer_name: verifyData.customerName
+        ...payload,
+        client_request_id: idempotencyFor(payload),
       });
+      clearIdempotency();
       if (res.data.success) {
-        if (res.data.status === 'pending') setError('Your electricity payment is being processed. It will deliver shortly.');
-        else setReceipt(res.data);
+        if (res.data.status === 'pending') {
+          setError(`Your electricity payment is being processed (Ref: ${res.data.reference || 'n/a'}). It will be verified automatically — check your transaction history.`);
+        } else setReceipt(res.data);
         if (res.data.balance !== undefined) { localStorage.setItem('vtu_wallet', JSON.stringify({ balance: res.data.balance })); }
         fetchBalance(true);
       } else {
         setError(res.data.message || 'Payment failed');
       }
-    } catch (err) { setError(err.response?.data?.message || 'Payment failed'); }
+    } catch (err) {
+      if (err.response) clearIdempotency();
+      setError(purchaseErrorMessage(err, 'Payment failed'));
+    }
     setLoading(false);
   };
 

@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import TopBar from '../components/TopBar';
 import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/helpers';
+import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
 
 const PROVIDERS = [
   { id: 'gotv', name: 'GOtv', color: '#006B3F' },
@@ -27,6 +28,13 @@ export default function CableScreen() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(null);
   const [pending, setPending] = useState(null);
+  const inFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (!success && !pending) return;
+    const t = setTimeout(() => navigate('/dashboard'), 2500);
+    return () => clearTimeout(t);
+  }, [success, pending, navigate]);
 
   useEffect(() => {
     if (provider) {
@@ -51,26 +59,37 @@ export default function CableScreen() {
   const balance = Number(wallet.balance) || 0;
 
   const handleBuy = async () => {
-    if (!selectedPlan || !cardNo || !phone) return;
+    if (!selectedPlan || !cardNo || !phone || inFlightRef.current || loading) return;
+    inFlightRef.current = true;
     setLoading(true);
     setError('');
+    const payload = {
+      cable_type: provider.id, card_no: cardNo, phone_number: phone, amount: planPrice,
+      Customer: verifyData?.customerName || '',
+    };
     try {
       const res = await API.post('/vtu/cable/purchase', {
-        cable_type: provider.id, card_no: cardNo, phone_number: phone, amount: planPrice, Customer: verifyData?.customerName || ''
+        ...payload,
+        client_request_id: idempotencyFor(payload),
       });
+      clearIdempotency();
       if (res.data.success) {
-        if (res.data.status === 'pending') setPending(selectedPlan);
-        else setSuccess(selectedPlan);
+        const entry = { ...selectedPlan, reference: res.data.reference, message: res.data.message };
+        if (res.data.status === 'pending') setPending(entry);
+        else setSuccess(entry);
         if (res.data.balance !== undefined) { localStorage.setItem('vtu_wallet', JSON.stringify({ balance: res.data.balance })); } fetchBalance(true);
       }
       else setError(res.data.message || 'Purchase failed');
-    } catch (err) { setError(err.response?.data?.message || 'Purchase failed'); }
+    } catch (err) {
+      if (err.response) clearIdempotency();
+      setError(purchaseErrorMessage(err));
+    }
+    inFlightRef.current = false;
     setLoading(false);
   };
 
   if (success || pending) {
-    // Auto-return to dashboard after the purchase is submitted
-    setTimeout(() => navigate('/dashboard'), 2500);
+    // Auto-return to dashboard is scheduled by the effect above.
     return (
       <div className="min-h-screen bg-[#F4F6F9] dark:bg-[#0A192F]">
         <TopBar title="Cable TV" onBack={() => { setSuccess(null); setPending(null); }} />
@@ -82,6 +101,7 @@ export default function CableScreen() {
           </div>
           <h2 className="text-xl font-bold text-[#0A192F] dark:text-white mb-1">{pending ? 'Subscription Being Processed' : 'Cable Subscription Successful!'}</h2>
           <p className="text-gray-500 dark:text-slate-400 text-sm">{pending ? 'Your cable subscription is being delivered.' : `${success.product_name} — ${formatCurrency(success.amount)}`}</p>
+          {(pending?.reference || success?.reference) && <p className="text-gray-400 text-xs mt-1">Ref: {pending?.reference || success?.reference}</p>}
           <p className="text-[11px] text-emerald-600 mt-3 font-medium">Returning to dashboard...</p>
           <button onClick={() => navigate('/dashboard')} className="w-full py-4 mt-8 bg-[#0A192F] dark:bg-[#D4AF37] text-[#D4AF37] dark:text-[#0A192F] rounded-xl font-bold">Go to Dashboard</button>
         </div>

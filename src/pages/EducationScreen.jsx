@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import TopBar from '../components/TopBar';
 import API from '../services/api';
 import { formatCurrency } from '../utils/helpers';
+import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
 
 export default function EducationScreen() {
   const [exams, setExams] = useState([]);
@@ -18,19 +19,26 @@ export default function EducationScreen() {
   }, []);
 
   const handleBuy = async () => {
-    if (!selectedExam) return;
+    if (!selectedExam || loading) return;
     setLoading(true);
     setError('');
+    const payload = { exam: selectedExam.code || selectedExam.id, quantity };
     try {
       const res = await API.post('/vtu/bills/result-checker/purchase', {
-        exam: selectedExam.code || selectedExam.id, quantity
+        ...payload,
+        client_request_id: idempotencyFor(payload),
       });
+      clearIdempotency();
       if (res.data.success) {
-        if (res.data.status === 'pending') setError('Your exam PINs are being processed. They will deliver shortly.');
-        else setPins(res.data.pins || []);
+        if (res.data.status === 'pending') {
+          setError(`Your exam PINs are being processed (Ref: ${res.data.reference || 'n/a'}). They will deliver shortly — check your transaction history.`);
+        } else setPins(res.data.pins || []);
       }
       else setError(res.data.message || 'Purchase failed');
-    } catch (err) { setError(err.response?.data?.message || 'Purchase failed'); }
+    } catch (err) {
+      if (err.response) clearIdempotency();
+      setError(purchaseErrorMessage(err));
+    }
     setLoading(false);
   };
 

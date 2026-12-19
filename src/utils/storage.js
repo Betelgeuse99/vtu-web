@@ -17,6 +17,10 @@ export function setSession(session, remember) {
   store.setItem('vtu_session', JSON.stringify(session));
 }
 
+export function isRemembered() {
+  try { return localStorage.getItem('vtu_session') !== null; } catch { return false; }
+}
+
 export function getUser() {
   try { return JSON.parse(readStore().getItem('vtu_user') || 'null'); } catch { return null; }
 }
