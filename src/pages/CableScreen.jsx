@@ -6,12 +6,13 @@ import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/helpers';
 import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
+import { CABLE_LOGOS } from '../utils/providerLogos';
 
 const PROVIDERS = [
-  { id: 'gotv', name: 'GOtv', color: '#006B3F' },
-  { id: 'dstv', name: 'DStv', color: '#003B73' },
-  { id: 'startimes', name: 'StarTimes', color: '#E30613' },
-  { id: 'showmax', name: 'Showmax', color: '#000000' },
+  { id: 'gotv', name: 'GOtv', color: '#006B3F', logo: CABLE_LOGOS.gotv },
+  { id: 'dstv', name: 'DStv', color: '#003B73', logo: CABLE_LOGOS.dstv },
+  { id: 'startimes', name: 'StarTimes', color: '#E30613', logo: CABLE_LOGOS.startimes },
+  { id: 'showmax', name: 'Showmax', color: '#000000', logo: CABLE_LOGOS.showmax },
 ];
 
 export default function CableScreen() {
@@ -117,9 +118,9 @@ export default function CableScreen() {
           <p className="text-[12px] font-black text-gray-600 dark:text-slate-400 tracking-[0.5px] mb-3 uppercase">Select Provider</p>
           <div className="flex gap-3 overflow-x-auto pb-2">
             {PROVIDERS.map((p) => (
-              <button key={p.id} onClick={() => { setProvider(p); setVerifyData(null); setSelectedPlan(null); }} className={`min-w-[90px] h-[90px] rounded-xl border-2 flex flex-col items-center justify-center gap-1 transition-all shrink-0 ${provider?.id === p.id ? 'border-[#D4AF37]' : 'border-gray-200 dark:border-slate-700'}`}>
-                <div className="w-10 h-10 rounded-lg flex items-center justify-center font-bold text-xs text-white" style={{ backgroundColor: p.color }}>{p.name.slice(0, 2)}</div>
-                <span className="text-[11px] font-bold">{p.name}</span>
+              <button key={p.id} onClick={() => { setProvider(p); setVerifyData(null); setSelectedPlan(null); }} className={`min-w-[90px] h-[90px] rounded-xl border-2 flex flex-col items-center justify-center gap-1 transition-all shrink-0 bg-white dark:bg-[#1E293B] ${provider?.id === p.id ? 'border-[#D4AF37]' : 'border-gray-200 dark:border-slate-700'}`}>
+                <img src={p.logo} alt={`${p.name} logo`} className="w-10 h-10 rounded-lg object-contain" draggable={false} />
+                <span className={`text-[11px] font-bold ${provider?.id === p.id ? 'text-[#D4AF37]' : 'text-gray-600 dark:text-slate-300'}`}>{p.name}</span>
               </button>
             ))}
           </div>

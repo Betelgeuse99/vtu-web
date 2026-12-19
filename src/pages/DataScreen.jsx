@@ -193,7 +193,12 @@ export default function DataScreen() {
           <>
             <div ref={summaryRef} className="bg-white dark:bg-[#1E293B] rounded-xl p-4 border border-gray-100 dark:border-slate-700 scroll-mt-16">
               <div className="flex items-center gap-3 mb-3">
-                <div className="w-10 h-10 rounded-lg bg-[#FEF3C7] flex items-center justify-center font-bold text-xs" style={{ backgroundColor: network.color, color: network.textColor }}>{network.name}</div>
+                <img
+                  src={network.logo}
+                  alt={`${network.name} logo`}
+                  className="w-10 h-10 rounded-lg object-contain shrink-0"
+                  draggable={false}
+                />
                 <div className="flex-1">
                   <p className="text-[11px] text-gray-500 dark:text-slate-400">Network</p>
                   <p className="text-sm font-bold text-[#D4AF37]">{network.name}</p>

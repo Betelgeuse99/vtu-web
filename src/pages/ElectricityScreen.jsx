@@ -6,6 +6,7 @@ import API from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { formatCurrency } from '../utils/helpers';
 import { idempotencyFor, clearIdempotency, purchaseErrorMessage } from '../utils/clientRequest';
+import { discoLogo } from '../utils/providerLogos';
 
 // Best-effort extraction from the provider response (Bigisub / Alrahuz both
 // nest the receipt fields inside `data`).
@@ -212,14 +213,34 @@ export default function ElectricityScreen() {
         <div className="bg-white dark:bg-[#1E293B] rounded-2xl p-4 border border-gray-100 dark:border-slate-700">
           <p className="text-[12px] font-black text-gray-600 dark:text-slate-400 tracking-[0.5px] mb-3 uppercase">Select Disco</p>
           <button onClick={() => setShowDiscoList(!showDiscoList)} className="w-full border border-gray-300 dark:border-slate-600 rounded-xl px-4 py-3 text-sm text-left flex items-center justify-between text-[#0A192F] dark:text-slate-100">
-            <span>{selectedDisco?.name || 'Choose provider'}</span>
+            <span className="flex items-center gap-3 min-w-0">
+              {selectedDisco && discoLogo(selectedDisco.code || selectedDisco.name) && (
+                <img
+                  src={discoLogo(selectedDisco.code || selectedDisco.name)}
+                  alt={`${selectedDisco.name} logo`}
+                  className="w-9 h-9 rounded-lg object-contain shrink-0 bg-white p-0.5"
+                  draggable={false}
+                />
+              )}
+              <span className="truncate">{selectedDisco?.name || 'Choose provider'}</span>
+            </span>
             <span className="text-gray-400">▼</span>
           </button>
           {showDiscoList && (
             <div className="mt-2 border border-gray-200 dark:border-slate-700 rounded-xl max-h-60 overflow-y-auto dark:bg-[#1E293B]">
-              {discos.map((d) => (
-                <button key={d.code} onClick={() => { setSelectedDisco(d); setShowDiscoList(false); }} className="w-full px-4 py-3 text-sm text-left hover:bg-gray-50 dark:hover:bg-slate-700/40 border-b border-gray-100 dark:border-slate-700 last:border-0 font-medium text-[#0A192F] dark:text-slate-100">{d.name}</button>
-              ))}
+              {discos.map((d) => {
+                const logo = discoLogo(d.code || d.name);
+                return (
+                  <button key={d.code} onClick={() => { setSelectedDisco(d); setShowDiscoList(false); }} className="w-full px-4 py-3 text-sm text-left hover:bg-gray-50 dark:hover:bg-slate-700/40 border-b border-gray-100 dark:border-slate-700 last:border-0 font-medium text-[#0A192F] dark:text-slate-100 flex items-center gap-3">
+                    {logo ? (
+                      <img src={logo} alt={`${d.name} logo`} className="w-9 h-9 rounded-lg object-contain shrink-0 bg-white p-0.5" draggable={false} />
+                    ) : (
+                      <span className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-slate-700 flex items-center justify-center shrink-0"><Zap className="w-4 h-4" /></span>
+                    )}
+                    <span className="min-w-0">{d.name}</span>
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
